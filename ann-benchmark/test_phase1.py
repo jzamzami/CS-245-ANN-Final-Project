@@ -51,4 +51,4 @@ print(
 
 assert recall == 1.0
 
-print("PHASE 1 TESTS PASSED")
+print("PHASE 1 TESTS COMPLETED")
