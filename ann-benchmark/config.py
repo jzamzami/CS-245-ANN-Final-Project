@@ -1,26 +1,58 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 @dataclass
 class BenchmarkConfig:
-    """Shared defaults for the ANN benchmark."""
-
+    """Shared configuration for the ANN benchmark."""
+    # Dataset configuration
     dataset: str = "uniform"
-    n: int = 100_000
-    nq: int = 1_000
+    n: int = 20_000
+    nq: int = 300
     d: int = 128
     k: int = 10
     seed: int = 42
+    # SIFT1M dataset directory
+    sift_data_dir: str = "data/sift1m"
+    # Execution settings
     num_threads: int = 1
-    target_recall: float = 0.90
-
-    # Synthetic clustered dataset parameters.
-    n_clusters: int = 100
-    intrinsic_dim: int = 16
-
-    # Evaluation parameters.
     repeats: int = 5
     warmup: int = 1
     query_batch_size: int = 256
-
-    # Training sample size for methods that need training.
-    training_size: int = 100_000
+    # Training settings
+    training_size: int = 20_000
+    # Synthetic clustered dataset
+    n_clusters: int = 100
+    intrinsic_dim: int = 16
+    # Target recall for analysis
+    target_recall: float = 0.90
+    # Output directories
+    results_dir: str = "results"
+    plots_dir: str = "plots"
+    ground_truth_dir: str = "results/ground_truth"
+    # LSH parameters
+    lsh_bits: list = field(
+        default_factory=lambda: [64, 128, 256]
+    )
+    # IVF parameters
+    nlist: int = 100
+    ivf_nprobe: list = field(
+        default_factory=lambda: [1, 2, 4, 8, 16, 32, 64, 100]
+    )
+    # IVF-PQ parameters
+    pq_M: int = 16
+    pq_nbits: int = 8
+    pq_nprobe: list = field(
+        default_factory=lambda: [1, 2, 4, 8, 16, 32, 64, 100]
+    )
+    # IVF-PQ reranking parameters
+    rerank_nprobe: list = field(
+        default_factory=lambda: [1, 4, 16, 64, 100]
+    )
+    rerank_candidates: list = field(
+        default_factory=lambda: [20, 50, 100, 200, 500, 1000]
+    )
+    # HNSW parameters
+    hnsw_M: int = 16
+    hnsw_efConstruction: int = 100
+    hnsw_efSearch: list = field(
+        default_factory=lambda: [16, 32, 64, 128, 256, 512]
+    )
