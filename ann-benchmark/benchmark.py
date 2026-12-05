@@ -396,15 +396,19 @@ def main(config=None):
         training_vectors.shape[0],
     )
 
+
     # --------------------------------------------------------
     # Ground truth
     # --------------------------------------------------------
 
     print("\nLoading ground truth...")
 
-    if config.dataset.lower() == "sift1m":
+    if (
+        config.dataset.lower() == "sift1m"
+        and xb.shape[0] == 1_000_000
+    ):
 
-        print("Using official SIFT ground truth...")
+        print("Using official SIFT1M ground truth...")
 
         ground_truth_ids = load_sift_ground_truth(
             data_dir=config.sift_data_dir,
@@ -417,28 +421,15 @@ def main(config=None):
             dtype=np.int64,
         )
 
-        expected_shape = (
-            xq.shape[0],
-            config.k,
-        )
-
-        if ground_truth_ids.shape != expected_shape:
-            raise ValueError(
-                "Official SIFT ground truth has an "
-                f"unexpected shape: {ground_truth_ids.shape}. "
-                f"Expected: {expected_shape}."
-            )
-
-        if (
-            np.any(ground_truth_ids < 0)
-            or np.any(ground_truth_ids >= xb.shape[0])
-        ):
-            raise ValueError(
-                "Official ground-truth IDs are outside "
-                "the database ID range."
-            )
-
     else:
+
+        if config.dataset.lower() == "sift1m":
+            print(
+                "Computing exact ground truth "
+                "for the selected SIFT subset..."
+            )
+        else:
+            print("Computing/loading synthetic ground truth...")
 
         ground_truth_path = (
             Path(config.ground_truth_dir)
@@ -461,8 +452,33 @@ def main(config=None):
             query_batch_size=config.query_batch_size,
         )
 
+    ground_truth_ids = np.asarray(
+        ground_truth_ids,
+        dtype=np.int64,
+    )
+
+    expected_shape = (
+        xq.shape[0],
+        config.k,
+    )
+
+    if ground_truth_ids.shape != expected_shape:
+        raise ValueError(
+            f"Ground-truth shape {ground_truth_ids.shape} "
+            f"does not match {expected_shape}."
+        )
+
+    if (
+        np.any(ground_truth_ids < 0)
+        or np.any(ground_truth_ids >= xb.shape[0])
+    ):
+        raise ValueError(
+            "Ground-truth IDs are outside the database range."
+        )
+
     print("Ground truth ready.")
     print("Ground-truth shape:", ground_truth_ids.shape)
+
 
     # --------------------------------------------------------
     # Run experiments
