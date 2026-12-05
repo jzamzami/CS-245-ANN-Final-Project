@@ -8,9 +8,8 @@ from algorithms.hnsw import HNSWIndex
 from evaluation.metrics import recall_at_k
 from evaluation.timing import measure_search
 
-
 def create_index(name, dimension, parameters, seed):
-    """Create an ANN index using its selected configuration."""
+    """Create an ANN index using its build-time configuration."""
     if name == "exact":
         return ExactIndex(dimension)
     if name == "lsh":
@@ -23,7 +22,7 @@ def create_index(name, dimension, parameters, seed):
         return IVFIndex(
             dimension,
             nlist=parameters["nlist"],
-            nprobe=parameters["nprobe"],
+            nprobe=parameters.get("nprobe", 1),
         )
     if name == "ivf_pq":
         return IVFPQIndex(
@@ -31,7 +30,7 @@ def create_index(name, dimension, parameters, seed):
             nlist=parameters["nlist"],
             M=parameters["M"],
             nbits=parameters["nbits"],
-            nprobe=parameters["nprobe"],
+            nprobe=parameters.get("nprobe", 1),
             seed=seed,
         )
     if name == "ivf_pq_rerank":
@@ -40,8 +39,10 @@ def create_index(name, dimension, parameters, seed):
             nlist=parameters["nlist"],
             M=parameters["M"],
             nbits=parameters["nbits"],
-            nprobe=parameters["nprobe"],
-            rerank_candidates=parameters["rerank_candidates"],
+            nprobe=parameters.get("nprobe", 1),
+            rerank_candidates=parameters.get(
+                "rerank_candidates", 100
+            ),
             seed=seed,
         )
     if name == "hnsw":
@@ -49,40 +50,66 @@ def create_index(name, dimension, parameters, seed):
             dimension,
             M=parameters["M"],
             efConstruction=parameters["efConstruction"],
-            efSearch=parameters["efSearch"],
+            efSearch=parameters.get("efSearch", 32),
         )
     raise ValueError(f"Unknown algorithm: {name}")
 
-def run_experiment(
+def build_index(
     name,
-    parameters,
+    index,
     xb,
-    xq,
     training_vectors,
-    ground_truth_ids,
-    config,
 ):
-    """Run one complete experiment and return its measurements."""
-    print(f"\nRunning {name}: {parameters}")
-    index = create_index(
-        name,
-        xb.shape[1],
-        parameters,
-        config.seed,
-    )
-    # Train the index.
+    """Train and populate an index exactly once."""
     training_start = time.perf_counter()
     index.train(training_vectors)
     training_time = (
         time.perf_counter() - training_start
     )
-    # Build the index by adding database vectors.
     construction_start = time.perf_counter()
     index.add(xb)
     construction_time = (
         time.perf_counter() - construction_start
     )
-    # Measure search quality.
+    print(
+        f"Index built: {name} | "
+        f"Training: {training_time:.4f}s | "
+        f"Adding: {construction_time:.4f}s"
+    )
+    return training_time, construction_time
+
+def configure_search(index, name, parameters):
+    """Update search-time parameters without rebuilding the index."""
+    if name in ("ivf", "ivf_pq", "ivf_pq_rerank"):
+        index.set_search_parameter(
+            parameters["nprobe"]
+        )
+    elif name == "hnsw":
+        index.set_search_parameter(
+            parameters["efSearch"]
+        )
+    if name == "ivf_pq_rerank":
+        index.set_rerank_candidates(
+            parameters["rerank_candidates"]
+        )
+
+def evaluate_index(
+    name,
+    index,
+    parameters,
+    xb,
+    xq,
+    ground_truth_ids,
+    config,
+    training_time,
+    construction_time,
+):
+    """Evaluate an already-built index."""
+    configure_search(
+        index,
+        name,
+        parameters,
+    )
     _, approximate_ids = index.search(
         xq,
         config.k,
@@ -91,7 +118,6 @@ def run_experiment(
         approximate_ids,
         ground_truth_ids,
     )
-    # Measure search performance.
     timing = measure_search(
         index,
         xq,
@@ -101,7 +127,6 @@ def run_experiment(
         num_threads=config.num_threads,
         query_batch_size=config.query_batch_size,
     )
-    # Measure index storage.
     index_memory = index.memory_usage()
     additional_memory = 0
     if name == "ivf_pq_rerank":
@@ -137,7 +162,6 @@ def run_experiment(
         "k": config.k,
         "num_threads": config.num_threads,
     }
-    # Include individual parameter values as CSV columns.
     result.update(parameters)
     print(
         f"Recall: {recall:.4f} | "
@@ -145,3 +169,38 @@ def run_experiment(
         f"Memory: {result['total_memory_mb']:.3f} MB"
     )
     return result
+
+def run_experiment(
+    name,
+    parameters,
+    xb,
+    xq,
+    training_vectors,
+    ground_truth_ids,
+    config,
+):
+    """Run one standalone experiment."""
+    print(f"\nRunning {name}: {parameters}")
+    index = create_index(
+        name,
+        xb.shape[1],
+        parameters,
+        config.seed,
+    )
+    training_time, construction_time = build_index(
+        name,
+        index,
+        xb,
+        training_vectors,
+    )
+    return evaluate_index(
+        name=name,
+        index=index,
+        parameters=parameters,
+        xb=xb,
+        xq=xq,
+        ground_truth_ids=ground_truth_ids,
+        config=config,
+        training_time=training_time,
+        construction_time=construction_time,
+    )
