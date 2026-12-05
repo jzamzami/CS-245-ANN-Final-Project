@@ -1,22 +1,95 @@
+
 def get_parameter_sweeps(config):
-    """Return all parameter configurations for each algorithm."""
-    # Support both the new multi-nlist configuration
-    # and older configurations that only define config.nlist.
+    """
+    Return parameter configurations for the selected algorithms.
+
+    Each algorithm receives its own parameter sweep.
+    Only methods selected in config.methods are returned.
+    """
+
+    # ==================================================
+    # Selected algorithms
+    # ==================================================
+
+    available_methods = [
+        "exact",
+        "lsh",
+        "ivf",
+        "ivf_pq",
+        "ivf_pq_rerank",
+        "hnsw",
+    ]
+
+    selected_methods = getattr(
+        config,
+        "methods",
+        available_methods,
+    )
+
+    unknown_methods = (
+        set(selected_methods) - set(available_methods)
+    )
+
+    if unknown_methods:
+        raise ValueError(
+            f"Unknown methods: {sorted(unknown_methods)}. "
+            f"Available methods: {available_methods}"
+        )
+
+    # Preserve the standard algorithm order.
+    selected_methods = [
+        method
+        for method in available_methods
+        if method in selected_methods
+    ]
+
+    if not selected_methods:
+        raise ValueError(
+            "At least one algorithm must be selected."
+        )
+
+    # ==================================================
+    # IVF cell counts
+    # ==================================================
+
     nlist_values = getattr(
         config,
         "ivf_nlist",
         [config.nlist],
     )
-    sweeps = {
-        "exact": [
+
+    sweeps = {}
+
+    # ==================================================
+    # Exact brute-force search
+    # ==================================================
+
+    if "exact" in selected_methods:
+
+        sweeps["exact"] = [
             {}
-        ],
-        "lsh": [
-            {"n_bits": bits}
+        ]
+
+    # ==================================================
+    # LSH
+    # ==================================================
+
+    if "lsh" in selected_methods:
+
+        sweeps["lsh"] = [
+            {
+                "n_bits": bits,
+            }
             for bits in config.lsh_bits
-        ],
-        # Compare three IVF cell counts.
-        "ivf": [
+        ]
+
+    # ==================================================
+    # IVF
+    # ==================================================
+
+    if "ivf" in selected_methods:
+
+        sweeps["ivf"] = [
             {
                 "nlist": nlist,
                 "nprobe": nprobe,
@@ -24,9 +97,15 @@ def get_parameter_sweeps(config):
             for nlist in nlist_values
             for nprobe in config.ivf_nprobe
             if nprobe <= nlist
-        ],
-        # Keep PQ at the default cell count for now.
-        "ivf_pq": [
+        ]
+
+    # ==================================================
+    # IVF-PQ
+    # ==================================================
+
+    if "ivf_pq" in selected_methods:
+
+        sweeps["ivf_pq"] = [
             {
                 "nlist": config.nlist,
                 "M": config.pq_M,
@@ -35,8 +114,15 @@ def get_parameter_sweeps(config):
             }
             for nprobe in config.pq_nprobe
             if nprobe <= config.nlist
-        ],
-        "ivf_pq_rerank": [
+        ]
+
+    # ==================================================
+    # IVF-PQ with exact reranking
+    # ==================================================
+
+    if "ivf_pq_rerank" in selected_methods:
+
+        sweeps["ivf_pq_rerank"] = [
             {
                 "nlist": config.nlist,
                 "M": config.pq_M,
@@ -47,14 +133,33 @@ def get_parameter_sweeps(config):
             for nprobe in config.rerank_nprobe
             if nprobe <= config.nlist
             for candidates in config.rerank_candidates
-        ],
-        "hnsw": [
+        ]
+
+    # ==================================================
+    # HNSW
+    # ==================================================
+
+    if "hnsw" in selected_methods:
+
+        sweeps["hnsw"] = [
             {
                 "M": config.hnsw_M,
                 "efConstruction": config.hnsw_efConstruction,
                 "efSearch": ef_search,
             }
             for ef_search in config.hnsw_efSearch
-        ],
-    }
+        ]
+
+    # ==================================================
+    # Validate generated sweeps
+    # ==================================================
+
+    for algorithm, configurations in sweeps.items():
+
+        if not configurations:
+            raise ValueError(
+                f"No valid parameter configurations generated "
+                f"for {algorithm}. Check your parameter settings."
+            )
+
     return sweeps
