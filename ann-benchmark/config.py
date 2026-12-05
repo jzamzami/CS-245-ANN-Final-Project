@@ -34,8 +34,14 @@ class BenchmarkConfig:
     )
     # IVF parameters
     nlist: int = 100
+    # Number of IVF cells to compare.
+    ivf_nlist: list = field(
+        default_factory=lambda: [50, 100, 200]
+    )
     ivf_nprobe: list = field(
-        default_factory=lambda: [1, 2, 4, 8, 16, 32, 64, 100]
+        default_factory=lambda: [
+            1, 2, 4, 8, 16, 32, 50, 64, 100, 200
+        ]
     )
     # IVF-PQ parameters
     pq_M: int = 16

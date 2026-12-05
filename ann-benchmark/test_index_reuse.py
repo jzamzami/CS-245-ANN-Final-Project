@@ -15,6 +15,7 @@ config.k = 10
 # Reduce sweeps for this test.
 config.lsh_bits = [64, 128]
 config.nlist = 20
+config.ivf_nlist = [20]
 config.ivf_nprobe = [1, 5, 10, 20]
 config.pq_nprobe = [1, 5, 10, 20]
 config.rerank_nprobe = [1, 5]
