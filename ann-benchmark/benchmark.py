@@ -2,6 +2,7 @@ from pathlib import Path
 from datetime import datetime
 import ast
 import faiss
+import argparse
 from config import BenchmarkConfig
 from datasets.synthetic import load_synthetic
 from datasets.sift import load_sift1m
@@ -110,6 +111,138 @@ def print_target_recall_summary(results, target_recall):
             f"  Parameters: "
             f"{best['parameters']}"
         )
+
+def build_argument_parser():
+    """Create the command-line interface."""
+    parser = argparse.ArgumentParser(
+        description="FAISS Approximate Nearest Neighbor Benchmark",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    # Dataset settings
+    parser.add_argument(
+        "--dataset",
+        type=str,
+        choices=["uniform", "clustered", "sift1m"],
+        default="uniform",
+        help="Dataset to benchmark.",
+    )
+    parser.add_argument(
+        "--n",
+        type=int,
+        default=20_000,
+        help="Number of database vectors.",
+    )
+    parser.add_argument(
+        "--nq",
+        type=int,
+        default=1000,
+        help="Number of query vectors.",
+    )
+    parser.add_argument(
+        "--d",
+        type=int,
+        default=128,
+        help="Vector dimensionality (synthetic datasets).",
+    )
+    parser.add_argument(
+        "--k",
+        type=int,
+        default=10,
+        help="Number of nearest neighbors.",
+    )
+    # Reproducibility
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=42,
+        help="Random seed.",
+    )
+    # Execution settings
+    parser.add_argument(
+        "--num-threads",
+        type=int,
+        default=1,
+        help="Number of FAISS CPU threads.",
+    )
+    parser.add_argument(
+        "--repeats",
+        type=int,
+        default=5,
+        help="Number of search timing repetitions.",
+    )
+    parser.add_argument(
+        "--warmup",
+        type=int,
+        default=1,
+        help="Number of warmup searches.",
+    )
+    parser.add_argument(
+        "--query-batch-size",
+        type=int,
+        default=256,
+        help="Batch size for exact ground-truth computation.",
+    )
+    # Training settings
+    parser.add_argument(
+        "--training-size",
+        type=int,
+        default=20_000,
+        help="Number of vectors used to train indexes.",
+    )
+    # Evaluation settings
+    parser.add_argument(
+        "--target-recall",
+        type=float,
+        default=0.90,
+        help="Target recall used in benchmark summaries.",
+    )
+    # File locations
+    parser.add_argument(
+        "--sift-data-dir",
+        type=str,
+        default="data/sift1m",
+        help="Directory containing the SIFT1M files.",
+    )
+    parser.add_argument(
+        "--results-dir",
+        type=str,
+        default="results",
+        help="Directory for CSV results.",
+    )
+    parser.add_argument(
+        "--plots-dir",
+        type=str,
+        default="plots",
+        help="Directory for generated plots.",
+    )
+    parser.add_argument(
+        "--ground-truth-dir",
+        type=str,
+        default="results/ground_truth",
+        help="Directory for cached exact ground truth.",
+    )
+    return parser
+
+def config_from_args(args):
+    """Convert CLI arguments into a BenchmarkConfig."""
+    return BenchmarkConfig(
+        dataset=args.dataset,
+        n=args.n,
+        nq=args.nq,
+        d=args.d,
+        k=args.k,
+        seed=args.seed,
+        num_threads=args.num_threads,
+        repeats=args.repeats,
+        warmup=args.warmup,
+        query_batch_size=args.query_batch_size,
+        training_size=args.training_size,
+        target_recall=args.target_recall,
+        sift_data_dir=args.sift_data_dir,
+        results_dir=args.results_dir,
+        plots_dir=args.plots_dir,
+        ground_truth_dir=args.ground_truth_dir,
+    )
 
 def main(config=None):
     """Execute the complete ANN benchmark."""
@@ -291,4 +424,7 @@ def main(config=None):
     return results
 
 if __name__ == "__main__":
-    main()
+    parser = build_argument_parser()
+    args = parser.parse_args()
+    config = config_from_args(args)
+    main(config)
