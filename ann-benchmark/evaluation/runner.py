@@ -13,6 +13,7 @@ from evaluation.timing import measure_search
 
 def create_index(name, dimension, parameters, seed):
     """Create an ANN index using its build-time configuration."""
+
     if name == "exact":
         return ExactIndex(dimension)
 
@@ -66,12 +67,17 @@ def create_index(name, dimension, parameters, seed):
 
 def build_index(name, index, xb, training_vectors):
     """Train and populate an index exactly once."""
+
     training_start = time.perf_counter()
+
     index.train(training_vectors)
+
     training_time = time.perf_counter() - training_start
 
     construction_start = time.perf_counter()
+
     index.add(xb)
+
     construction_time = time.perf_counter() - construction_start
 
     print(
@@ -86,6 +92,7 @@ def build_index(name, index, xb, training_vectors):
 
 def configure_search(index, name, parameters):
     """Update search-time parameters without rebuilding the index."""
+
     if name in ("ivf", "ivf_pq", "ivf_pq_rerank"):
         index.set_search_parameter(parameters["nprobe"])
 
@@ -109,64 +116,51 @@ def evaluate_index(
     training_time,
     construction_time,
 ):
-    """Evaluate an already-built index."""
+    """Evaluate recall and search performance consistently."""
 
     configure_search(index, name, parameters)
 
-    if name == "exact":
-        # One exact search provides BOTH recall and timing.
-        # Avoid repeating the expensive 1M-vector search.
-        print(
-            "Running one exact search for recall and QPS...",
-            flush=True,
-        )
+    # --------------------------------------------------------
+    # Recall evaluation
+    # --------------------------------------------------------
 
-        start_time = time.perf_counter()
+    # Perform a search to obtain the approximate neighbors.
+    # This search is separate from the timing measurements.
 
-        _, approximate_ids = index.search(
-            xq,
-            config.k,
-        )
+    _, approximate_ids = index.search(
+        xq,
+        config.k,
+    )
 
-        elapsed = time.perf_counter() - start_time
+    recall = recall_at_k(
+        approximate_ids,
+        ground_truth_ids,
+    )
 
-        recall = recall_at_k(
-            approximate_ids,
-            ground_truth_ids,
-        )
+    # --------------------------------------------------------
+    # Search timing
+    # --------------------------------------------------------
 
-        timing = {
-            "elapsed_seconds": elapsed,
-            "qps": xq.shape[0] / elapsed,
-            "repeat_seconds": [elapsed],
-            "repeats": 1,
-            "warmup": 0,
-            "query_count": xq.shape[0],
-            "query_batch_size": xq.shape[0],
-            "num_threads": config.num_threads,
-        }
+    # Every algorithm uses exactly the same timing procedure:
+    # - Same number of warmup runs
+    # - Same number of repetitions
+    # - Same query batch size
+    # - Same number of threads
+    # - Median elapsed time
 
-    else:
-        # Standard evaluation for approximate algorithms.
-        _, approximate_ids = index.search(
-            xq,
-            config.k,
-        )
+    timing = measure_search(
+        index=index,
+        xq=xq,
+        k=config.k,
+        repeats=config.repeats,
+        warmup=config.warmup,
+        num_threads=config.num_threads,
+        query_batch_size=config.query_batch_size,
+    )
 
-        recall = recall_at_k(
-            approximate_ids,
-            ground_truth_ids,
-        )
-
-        timing = measure_search(
-            index,
-            xq,
-            config.k,
-            repeats=config.repeats,
-            warmup=config.warmup,
-            num_threads=config.num_threads,
-            query_batch_size=config.query_batch_size,
-        )
+    # --------------------------------------------------------
+    # Memory measurement
+    # --------------------------------------------------------
 
     index_memory = index.memory_usage()
 
@@ -177,31 +171,60 @@ def evaluate_index(
 
     total_memory = index_memory + additional_memory
 
+    # --------------------------------------------------------
+    # Result construction
+    # --------------------------------------------------------
+
     result = {
         "algorithm": name,
         "parameters": str(parameters),
+
         "recall_at_k": recall,
+
         "qps": timing["qps"],
+
         "search_time_seconds": timing["elapsed_seconds"],
+
         "average_query_time_ms": (
             timing["elapsed_seconds"] / xq.shape[0] * 1000
         ),
+
         "training_time_seconds": training_time,
+
         "construction_time_seconds": construction_time,
+
         "total_build_time_seconds": (
             training_time + construction_time
         ),
+
         "index_memory_bytes": index_memory,
+
         "additional_memory_bytes": additional_memory,
+
         "total_memory_bytes": total_memory,
+
         "index_memory_mb": index_memory / (1024 ** 2),
+
         "additional_memory_mb": additional_memory / (1024 ** 2),
+
         "total_memory_mb": total_memory / (1024 ** 2),
+
         "database_size": xb.shape[0],
+
         "query_count": xq.shape[0],
+
         "dimension": xb.shape[1],
+
         "k": config.k,
+
         "num_threads": config.num_threads,
+
+        # Explicitly record timing methodology.
+        "timing_repeats": timing["repeats"],
+
+        "timing_warmup": timing["warmup"],
+
+        "query_batch_size": timing["query_batch_size"],
     }
 
     result.update(parameters)
@@ -226,7 +249,11 @@ def run_experiment(
     config,
 ):
     """Run one standalone experiment."""
-    print(f"\nRunning {name}: {parameters}", flush=True)
+
+    print(
+        f"\nRunning {name}: {parameters}",
+        flush=True,
+    )
 
     index = create_index(
         name,
